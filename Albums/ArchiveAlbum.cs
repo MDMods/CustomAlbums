@@ -14,20 +14,40 @@ public class ArchiveAlbum : Album
             throw new FileNotFoundException();
         }
 
-        using var zip = ZipFile.OpenRead(path);
-        var info = zip.GetEntry("info.json");
-        if (info == null)
+        using (var zip = ZipFile.OpenRead(path))
         {
-            Logger.Error($"Could not find info.json in package: {path}");
-            throw new FileNotFoundException();
+            var info = zip.GetEntry("info.json");
+            if (info == null)
+            {
+                Logger.Error($"Could not find info.json in package: {path}");
+                throw new FileNotFoundException();
+            }
+
+            using var stream = info.Open();
+            Info = Json.Deserialize<AlbumInfo>(stream);
+            HasPng = zip.GetEntry("cover.png") != null;
         }
 
-        using var stream = info.Open();
-        Info = Json.Deserialize<AlbumInfo>(stream);
-        HasPng = zip.GetEntry("cover.png") != null;
+        var directoryPath = System.IO.Path.GetDirectoryName(path);
+        var nameFormat = string.Join("", $"{Info.Name} - {Info.LevelDesigner}".Split(System.IO.Path.GetInvalidFileNameChars()));
 
-        Index = index;
+        var oldPath = path;
+        path = System.IO.Path.Combine(directoryPath, $"{nameFormat}.mdm");
+
+        if (oldPath != path)
+        {
+            int createAttempt = 1;
+            while (File.Exists(path))
+            {
+                path = System.IO.Path.Combine(directoryPath, $"{nameFormat} ({createAttempt}).mdm");
+                createAttempt++;
+            }
+
+            File.Move(oldPath, path);
+        }
+
         Path = path;
+        Index = index;
 
         GetSheets();
     }
